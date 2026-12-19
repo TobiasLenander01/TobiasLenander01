@@ -1,5 +1,14 @@
-# Copy into your profile repository as .github/workflows/koi.yml, then embed
-# <img src="koi/koi.gif" width="256" alt="My koi"> in its README.md.
+# Draws the day's koi with git-koi (https://github.com/yalongwastaken/git-koi).
+#
+# git-koi's released Action (v1.0.2) cannot draw a wide pond yet, so this
+# builds the CLI from a pinned commit on its main branch instead. Building from
+# source skips the release attestation the Action checks, so the build and
+# render run in a job that can only read this repository; a separate job, which
+# runs none of git-koi's code, commits the GIF.
+#
+# Once a release supports size and scale, switch back to:
+#   - uses: yalongwastaken/git-koi@v1
+#     with: { body: white, size: 768x256, scale: 1, output-dir: koi }
 name: Koi
 
 on:
@@ -10,29 +19,46 @@ on:
   push:
     paths: [.github/workflows/koi.yml]
 
-permissions:
-  contents: write
-
 concurrency: koi
 
+env:
+  GIT_KOI_REV: 02d95380388fac1075da98cb65953e425116e0be
+
 jobs:
-  koi:
+  draw:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Build git-koi from source
+        run: cargo install --git https://github.com/yalongwastaken/git-koi --rev "$GIT_KOI_REV" --locked git-koi
+      - name: Collect the account snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KOI_LOGIN: ${{ github.repository_owner }}
+        run: git-koi collect "$KOI_LOGIN" --output "$RUNNER_TEMP/koi-snapshot.json"
+      - name: Render the koi
+        run: git-koi render "$RUNNER_TEMP/koi-snapshot.json" --output-dir koi --body white --size 768x256 --scale 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: koi
+          path: koi/koi.gif
+          retention-days: 1
+
+  commit:
+    needs: draw
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: yalongwastaken/git-koi@v1
+      - uses: actions/download-artifact@v4
         with:
-          body: white
-          output-dir: koi
-          # To write a line about today's koi into README.md between
-          # <!-- koi-line:start --> and <!-- koi-line:end --> markers:
-          #   readme-path: README.md
+          name: koi
+          path: koi
       - name: Commit the koi if it changed
-        shell: bash
         run: |
           git add koi/koi.gif
-          # If you set readme-path above, also stage the README:
-          #   git add koi/koi.gif README.md
           if git diff --cached --quiet; then
             echo "The koi is unchanged; nothing to commit."
             exit 0
