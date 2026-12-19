@@ -1,3 +1,5 @@
+<img src="koi/koi.gif" width="256" alt="My koi" />
+
 ### Hi, I'm Tobias Lenander
 
 I'm a developer and QA tester based in **Lund, Sweden**. I study Information Systems at Lund University (graduating June 2027) and I'm looking for **developer and QA roles in the Lund–Malmö area**.
